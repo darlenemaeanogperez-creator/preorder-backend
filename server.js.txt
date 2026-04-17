@@ -1,0 +1,62 @@
+import express from 'express';
+import fetch from 'node-fetch';
+import dotenv from 'dotenv';
+import cors from 'cors';
+
+dotenv.config();
+
+const app = express();
+app.use(express.json());
+app.use(cors());
+
+const SHOP = process.env.SHOP;
+const TOKEN = process.env.SHOPIFY_TOKEN;
+
+app.get('/', (req, res) => {
+  res.send('Backend is running');
+});
+
+app.post('/preorder-split', async (req, res) => {
+  try {
+    const { items, groupId } = req.body;
+
+    const line_items = items.map(item => ({
+      variant_id: item.variant_id,
+      quantity: item.quantity
+    }));
+
+    const response = await fetch(
+      `https://${SHOP}/admin/api/2024-01/draft_orders.json`,
+      {
+        method: 'POST',
+        headers: {
+          'X-Shopify-Access-Token': TOKEN,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          draft_order: {
+            line_items,
+            note: `Part of Order ${groupId}`,
+            tags: `preorder,group_${groupId}`
+          }
+        })
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      return res.status(500).json(data);
+    }
+
+    res.json({ success: true, draft_order: data.draft_order });
+
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+app.listen(3000, () => {
+  console.log('Server running on port 3000');
+});
